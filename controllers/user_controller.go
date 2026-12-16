@@ -21,6 +21,7 @@ func GetProfile(c *gin.Context) {
 	userIDValue, exists := c.Get("user_id")
 
 	if !exists {
+		log.Println("User ID not found in context")
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,
 			"message": "Unauthorized access",

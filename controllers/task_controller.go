@@ -753,6 +753,7 @@ func GetTaskStats(c *gin.Context) {
 	// 1. Get authenticated user ID from JWT middleware
 	userValue, exists := c.Get("user_id")
 	if !exists {
+		log.Println("User ID not found in context")
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,
 			"message": "Unauthorized",
@@ -762,6 +763,7 @@ func GetTaskStats(c *gin.Context) {
 
 	userID, ok := userValue.(int64)
 	if !ok || userID <= 0 {
+		log.Println("Invalid user ID")
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,
 			"message": "Invalid user ID",
@@ -824,7 +826,6 @@ func GetTaskStats(c *gin.Context) {
 		return
 	}
 
-	log.Println("Task stats:", stats)
 
 	// 4. Return statistics
 	c.JSON(http.StatusOK, gin.H{
@@ -832,4 +833,5 @@ func GetTaskStats(c *gin.Context) {
 		"data":    stats,
 	})
 
+	log.Printf("Task stats for user %d: %+v", userID, stats)
 }
