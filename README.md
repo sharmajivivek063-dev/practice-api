@@ -320,11 +320,11 @@ Provides:
 
 API endpoints can be tested using [Postman](https://www.postman.com/).
 
-1. Start the Go server.
-2. Register a user.
-3. Log in to obtain a JWT token.
-4. Set the Bearer Token in Postman's Authorization tab.
-5. Test user and task endpoints.
+1. Start the Go server with MySQL configured.
+2. Import the [collection](postman/practice-api.postman_collection.json) and [environment](postman/practice-api-local.postman_environment.json). Select **practice-api Local**.
+3. Set `email` and `password` locally in the selected environment. If you need an account, send **Auth → Register** first.
+4. Send **Auth → Login**. A successful response stores `data.access_token` in the environment. Send **Users → Get Profile** and expect HTTP 200.
+5. Clear the environment's `access_token` and resend **Get Profile**. Expect HTTP 401. Send **Login** again to restore access.
 
 ## Security
 

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
@@ -63,6 +64,8 @@ func AuthMiddleware() gin.HandlerFunc {
 
 				return []byte(secret), nil
 			},
+			jwt.WithExpirationRequired(),
+			jwt.WithJSONNumber(),
 		)
 
 		if err != nil || !token.Valid {
@@ -86,9 +89,10 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		userID, ok := claims["user_id"].(float64)
+		userIDClaim, _ := claims["user_id"].(json.Number)
+		userID, err := userIDClaim.Int64()
 
-		if !ok || userID <= 0 || userID != float64(int64(userID)) {
+		if err != nil || userID <= 0 {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Invalid user ID in token",
@@ -98,7 +102,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		// 6. Store verified user ID in Gin context
-		c.Set("user_id", int64(userID))
+		c.Set("user_id", userID)
 
 		// 7. Continue to controller
 		c.Next()

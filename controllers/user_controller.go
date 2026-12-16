@@ -1,14 +1,18 @@
 package controllers
 
 import (
+	"context"
 	"database/sql"
+	"errors"
+	"github.com/gin-gonic/gin"
+	"log"
 	"net/http"
-
 	"practice-api/connection"
 	"practice-api/models"
-
-	"github.com/gin-gonic/gin"
+	"time"
 )
+
+const profileDBTimeout = 5 * time.Second
 
 // Get User Profile API
 func GetProfile(c *gin.Context) {
@@ -24,7 +28,14 @@ func GetProfile(c *gin.Context) {
 		return
 	}
 
-	userID := userIDValue.(int64)
+	userID, ok := userIDValue.(int64)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"success": false,
+			"message": "Invalid user ID",
+		})
+		return
+	}
 
 	// 2. Fetch user profile from database
 	var user models.UserProfileResponse
@@ -35,7 +46,11 @@ func GetProfile(c *gin.Context) {
         WHERE id = ?
     `
 
-	err := connection.DB.QueryRow(
+	ctx, cancel := context.WithTimeout(c.Request.Context(), profileDBTimeout)
+	defer cancel()
+
+	err := connection.DB.QueryRowContext(
+		ctx,
 		query,
 		userID,
 	).Scan(
@@ -49,14 +64,14 @@ func GetProfile(c *gin.Context) {
 	// 3. Check database errors
 	if err != nil {
 
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{
 				"success": false,
 				"message": "User not found",
 			})
 			return
 		}
-
+		log.Printf("Error fetching user profile for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to fetch user profile",
@@ -113,9 +128,13 @@ func UpdateProfile(c *gin.Context) {
         WHERE id = ?
     `
 
-	_, err := connection.DB.Exec(query, req.Name, req.Mobile, userID)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), profileDBTimeout)
+	defer cancel()
+
+	_, err := connection.DB.ExecContext(ctx, query, req.Name, req.Mobile, userID)
 
 	if err != nil {
+		log.Printf("Error updating profile for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to update profile",
@@ -132,14 +151,14 @@ func UpdateProfile(c *gin.Context) {
         WHERE id = ?
     `
 
-	err = connection.DB.QueryRow(selectQuery, userID).Scan(
+	err = connection.DB.QueryRowContext(ctx, selectQuery, userID).Scan(
 		&user.ID,
 		&user.Name,
 		&user.Email,
 		&user.Mobile,
 	)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(http.StatusNotFound, gin.H{
 			"success": false,
 			"message": "User not found",
@@ -148,6 +167,7 @@ func UpdateProfile(c *gin.Context) {
 	}
 
 	if err != nil {
+		log.Printf("Error fetching updated profile for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to fetch updated profile",

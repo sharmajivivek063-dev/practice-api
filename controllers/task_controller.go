@@ -1,7 +1,9 @@
 package controllers
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"practice-api/connection"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+const listTasksDBTimeout = 5 * time.Second
 
 func CreateTask(c *gin.Context) {
 
@@ -138,7 +142,7 @@ func CreateTask(c *gin.Context) {
 		&task.UserID,
 	)
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(http.StatusNotFound, gin.H{
 			"success": false,
 			"message": "Created task not found",
@@ -147,6 +151,7 @@ func CreateTask(c *gin.Context) {
 	}
 
 	if err != nil {
+		log.Printf("fetch created task %d for user %d: %v", taskID, userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to fetch created task",
@@ -274,7 +279,11 @@ func ListTasks(c *gin.Context) {
 
 	whereClause := strings.Join(conditions, " AND ")
 
-	// Step 5: Count records after applying filters
+	// Share one database deadline across the count and list queries.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), listTasksDBTimeout)
+	defer cancel()
+
+	// Step 5: Count total records after appling filters
 
 	countQuery := `
         SELECT COUNT(*)
@@ -283,12 +292,14 @@ func ListTasks(c *gin.Context) {
 
 	var totalRecords int
 
-	err := connection.DB.QueryRow(
+	err := connection.DB.QueryRowContext(
+		ctx,
 		countQuery,
 		args...,
 	).Scan(&totalRecords)
 
 	if err != nil {
+		log.Printf("Error counting tasks for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to count tasks",
@@ -320,12 +331,14 @@ func ListTasks(c *gin.Context) {
 	listArgs := append([]interface{}{}, args...)
 	listArgs = append(listArgs, limit, offset)
 
-	rows, err := connection.DB.Query(
+	rows, err := connection.DB.QueryContext(
+		ctx,
 		listQuery,
 		listArgs...,
 	)
 
 	if err != nil {
+		log.Printf("Error fetching tasks for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to fetch tasks",
@@ -352,6 +365,7 @@ func ListTasks(c *gin.Context) {
 		)
 
 		if err != nil {
+			log.Printf("scan task for user %d: %v", userID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Failed to read task data",
@@ -363,6 +377,7 @@ func ListTasks(c *gin.Context) {
 	}
 
 	if err := rows.Err(); err != nil {
+		log.Printf("iterate tasks for user %d: %v", userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Error while reading tasks",
@@ -457,7 +472,7 @@ func GetTask(c *gin.Context) {
 
 	// Step 4: Handle task not found
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		c.JSON(http.StatusNotFound, gin.H{
 			"success": false,
 			"message": "Task not found",
@@ -466,6 +481,7 @@ func GetTask(c *gin.Context) {
 	}
 
 	if err != nil {
+		log.Printf("Error fetching task %d for user %d: %v", taskID, userID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": "Failed to fetch task",
@@ -623,7 +639,7 @@ func UpdateTask(c *gin.Context) {
 			userID,
 		).Scan(&existingID)
 
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			c.JSON(http.StatusNotFound, gin.H{
 				"success": false,
 				"message": "Task not found",
@@ -632,6 +648,7 @@ func UpdateTask(c *gin.Context) {
 		}
 
 		if err != nil {
+			log.Printf("verify task after update %d for user %d: %v", taskID, userID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Failed to verify task",
