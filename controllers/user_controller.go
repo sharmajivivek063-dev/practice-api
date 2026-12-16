@@ -30,6 +30,7 @@ func GetProfile(c *gin.Context) {
 
 	userID, ok := userIDValue.(int64)
 	if !ok {
+		log.Println("Invalid user ID")
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,
 			"message": "Invalid user ID",

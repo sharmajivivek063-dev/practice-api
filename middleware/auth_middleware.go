@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
-
+	"log"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -44,6 +44,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		secret := os.Getenv("JWT_SECRET")
 
 		if secret == "" {
+			log.Println("JWT secret is not configured")
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "JWT secret is not configured",
@@ -69,6 +70,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		)
 
 		if err != nil || !token.Valid {
+			log.Println("Invalid or expired token")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Invalid or expired token",
@@ -81,6 +83,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		claims, ok := token.Claims.(jwt.MapClaims)
 
 		if !ok {
+			log.Println("Invalid token claims")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Invalid token claims",
@@ -93,6 +96,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		userID, err := userIDClaim.Int64()
 
 		if err != nil || userID <= 0 {
+			log.Println("Invalid user ID in token")
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Invalid user ID in token",
@@ -103,6 +107,7 @@ func AuthMiddleware() gin.HandlerFunc {
 
 		// 6. Store verified user ID in Gin context
 		c.Set("user_id", userID)
+		log.Printf("Verified user ID: %d", userID)
 
 		// 7. Continue to controller
 		c.Next()
